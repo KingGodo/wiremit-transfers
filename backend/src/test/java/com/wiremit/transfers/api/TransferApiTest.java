@@ -1,5 +1,6 @@
 package com.wiremit.transfers.api;
 
+import static com.jayway.jsonpath.JsonPath.read;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -180,6 +181,83 @@ class TransferApiTest {
 		mockMvc.perform(patch("/transfers/99999/pay"))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.message").value("Transfer not found"));
+	}
+
+	@Test
+	void marksAPendingTransferFailed() throws Exception {
+		mockMvc.perform(patch("/transfers/1/fail"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(1))
+				.andExpect(jsonPath("$.status").value("FAILED"));
+
+		mockMvc.perform(get("/transfers/1"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("FAILED"));
+	}
+
+	@Test
+	void refusesToMarkATransferFailedWhenItIsNotPending() throws Exception {
+		mockMvc.perform(patch("/transfers/3/fail"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.message").value("Only a PENDING transfer can be marked failed"));
+	}
+
+	@Test
+	void returns404WhenMarkingAMissingTransferFailed() throws Exception {
+		mockMvc.perform(patch("/transfers/99999/fail"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.message").value("Transfer not found"));
+	}
+
+	@Test
+	void returnsTheOriginalTransferWhenTheIdempotencyKeyIsReused() throws Exception {
+		String body = """
+				{"customerId":1,"recipientId":1,"amount":80.00}
+				""";
+		String created = mockMvc.perform(post("/transfers")
+				.header("Idempotency-Key", "retry-1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.fee").value(2.40))
+				.andExpect(jsonPath("$.status").value("PENDING"))
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+		Integer id = read(created, "$.id");
+
+		mockMvc.perform(post("/transfers")
+				.header("Idempotency-Key", "retry-1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(id))
+				.andExpect(jsonPath("$.amount").value(80.00));
+
+		mockMvc.perform(get("/transfers"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(11));
+	}
+
+	@Test
+	void rejectsAReusedIdempotencyKeyForADifferentAmount() throws Exception {
+		mockMvc.perform(post("/transfers")
+				.header("Idempotency-Key", "retry-2")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"customerId":1,"recipientId":1,"amount":80.00}
+						"""))
+				.andExpect(status().isCreated());
+
+		mockMvc.perform(post("/transfers")
+				.header("Idempotency-Key", "retry-2")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"customerId":1,"recipientId":1,"amount":90.00}
+						"""))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.message").value("Idempotency-Key was already used for a different transfer"));
 	}
 
 	@Test

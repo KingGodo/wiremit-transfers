@@ -27,6 +27,7 @@ CREATE TABLE transfers (
     fee NUMERIC(12, 2) NOT NULL,
     total NUMERIC(12, 2) NOT NULL,
     status VARCHAR(20) NOT NULL,
+    idempotency_key VARCHAR(80),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT transfers_customer_fk FOREIGN KEY (customer_id) REFERENCES customers (id),
     CONSTRAINT transfers_recipient_fk FOREIGN KEY (recipient_id) REFERENCES recipients (id),
@@ -35,7 +36,8 @@ CREATE TABLE transfers (
     CONSTRAINT transfers_amount_range CHECK (amount >= 10.00 AND amount <= 1000.00),
     CONSTRAINT transfers_fee_matches_rule CHECK (fee = GREATEST(ROUND(amount * 0.03, 2), 2.00)),
     CONSTRAINT transfers_total_is_sum CHECK (total = amount + fee),
-    CONSTRAINT transfers_status_check CHECK (status IN ('PENDING', 'PAID', 'FAILED', 'CANCELLED'))
+    CONSTRAINT transfers_status_check CHECK (status IN ('PENDING', 'PAID', 'FAILED', 'CANCELLED')),
+    CONSTRAINT transfers_idempotency_key_unique UNIQUE (idempotency_key)
 );
 
 -- Ops queue: pending rows old enough to chase.

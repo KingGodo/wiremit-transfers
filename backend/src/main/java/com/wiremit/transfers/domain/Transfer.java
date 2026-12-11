@@ -47,6 +47,9 @@ public class Transfer {
 	@Column(nullable = false, length = 20)
 	private TransferStatus status;
 
+	@Column(name = "idempotency_key", length = 80)
+	private String idempotencyKey;
+
 	@JdbcTypeCode(SqlTypes.TIMESTAMP_WITH_TIMEZONE)
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
@@ -55,7 +58,7 @@ public class Transfer {
 	}
 
 	public static Transfer pending(Customer customer, Recipient recipient, BigDecimal amount, BigDecimal fee,
-			BigDecimal total) {
+			BigDecimal total, String idempotencyKey) {
 		Transfer transfer = new Transfer();
 		transfer.customer = customer;
 		transfer.recipient = recipient;
@@ -63,6 +66,7 @@ public class Transfer {
 		transfer.fee = fee;
 		transfer.total = total;
 		transfer.status = TransferStatus.PENDING;
+		transfer.idempotencyKey = idempotencyKey;
 		transfer.createdAt = Instant.now();
 		return transfer;
 	}
@@ -73,6 +77,10 @@ public class Transfer {
 
 	public void markPaid() {
 		this.status = TransferStatus.PAID;
+	}
+
+	public void markFailed() {
+		this.status = TransferStatus.FAILED;
 	}
 
 	public Long getId() {

@@ -11,6 +11,7 @@ import { SiteHeader } from "@/components/site-header";
 import {
   cancelTransfer,
   getTransfer,
+  markTransferFailed,
   markTransferPaid,
   money,
   when,
@@ -53,7 +54,7 @@ function statusClass(status: TransferStatus) {
 export function AdminTransfer({ id: rawId }: { id: string }) {
   const id = Number(rawId);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
-  const [busy, setBusy] = useState<"pay" | "cancel" | null>(null);
+  const [busy, setBusy] = useState<"pay" | "cancel" | "fail" | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -108,6 +109,36 @@ export function AdminTransfer({ id: rawId }: { id: string }) {
     }
     setTransfer(result.data);
     await tell("success", "Paid", `${transfer.recipientName} is now paid.`);
+  }
+
+  async function onFail() {
+    if (!transfer) {
+      return;
+    }
+    const confirmed = await Swal.fire({
+      icon: "warning",
+      title: "Mark this transfer as failed?",
+      text: `${transfer.customerName} to ${transfer.recipientName}, ${money(transfer.amount)}.`,
+      showCancelButton: true,
+      confirmButtonText: "Mark failed",
+      cancelButtonText: "Not yet",
+      confirmButtonColor: "#022731",
+      cancelButtonColor: "#4d6570",
+      background: "#faf8f5",
+      color: "#022731",
+    });
+    if (!confirmed.isConfirmed) {
+      return;
+    }
+    setBusy("fail");
+    const result = await markTransferFailed(transfer.id);
+    setBusy(null);
+    if (!result.ok) {
+      await tell("error", "Not failed", result.message);
+      return;
+    }
+    setTransfer(result.data);
+    await tell("success", "Failed", `${transfer.recipientName} is now failed.`);
   }
 
   async function onCancel() {
@@ -189,12 +220,17 @@ export function AdminTransfer({ id: rawId }: { id: string }) {
                     <Button type="button" disabled={busy !== null} onClick={onPay}>
                       {busy === "pay" ? "Marking paid" : "Mark paid"}
                     </Button>
+                    <Button type="button" variant="outline" disabled={busy !== null} onClick={onFail}>
+                      {busy === "fail" ? "Marking failed" : "Mark failed"}
+                    </Button>
                     <Button type="button" variant="outline" disabled={busy !== null} onClick={onCancel}>
                       {busy === "cancel" ? "Cancelling" : "Cancel"}
                     </Button>
                   </>
                 ) : (
-                  <p className="text-sm text-[#4d6570]">Only a pending transfer can be marked paid or cancelled.</p>
+                  <p className="text-sm text-[#4d6570]">
+                    Only a pending transfer can be marked paid, failed, or cancelled.
+                  </p>
                 )}
               </div>
             </>

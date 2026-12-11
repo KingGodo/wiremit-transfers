@@ -37,7 +37,18 @@ public class TransferService {
 	}
 
 	@Transactional
-	public TransferResponse create(CreateTransferRequest request) {
+	public CreateOutcome create(CreateTransferRequest request, String idempotencyKey) {
+		String key = normalizeKey(idempotencyKey);
+		if (key != null) {
+			Transfer existing = transfers.findByIdempotencyKey(key).orElse(null);
+			if (existing != null) {
+				if (!sameRequest(existing, request)) {
+					throw new ConflictException("Idempotency-Key was already used for a different transfer");
+				}
+				return new CreateOutcome(TransferResponse.from(existing), false);
+			}
+		}
+
 		if (!customers.existsById(request.customerId())) {
 			throw new BadRequestException("Customer does not exist");
 		}
@@ -50,8 +61,9 @@ public class TransferService {
 		BigDecimal amount = money(request.amount());
 		BigDecimal fee = FeeCalculator.calculateFee(amount);
 		BigDecimal total = amount.add(fee);
-		Transfer transfer = transfers.save(Transfer.pending(recipient.getCustomer(), recipient, amount, fee, total));
-		return TransferResponse.from(transfer);
+		Transfer transfer = transfers.save(
+				Transfer.pending(recipient.getCustomer(), recipient, amount, fee, total, key));
+		return new CreateOutcome(TransferResponse.from(transfer), true);
 	}
 
 	public TransferResponse get(Long id) {
@@ -75,6 +87,16 @@ public class TransferService {
 			throw new ConflictException("Only a PENDING transfer can be marked paid");
 		}
 		transfer.markPaid();
+		return TransferResponse.from(transfer);
+	}
+
+	@Transactional
+	public TransferResponse markFailed(Long id) {
+		Transfer transfer = findTransfer(id);
+		if (transfer.getStatus() != TransferStatus.PENDING) {
+			throw new ConflictException("Only a PENDING transfer can be marked failed");
+		}
+		transfer.markFailed();
 		return TransferResponse.from(transfer);
 	}
 
@@ -107,6 +129,27 @@ public class TransferService {
 		catch (IllegalArgumentException exception) {
 			throw new BadRequestException("status must be PENDING, PAID, FAILED, or CANCELLED");
 		}
+	}
+
+	private String normalizeKey(String idempotencyKey) {
+		if (idempotencyKey == null) {
+			return null;
+		}
+		String key = idempotencyKey.trim();
+		if (key.isEmpty()) {
+			throw new BadRequestException("Idempotency-Key is empty");
+		}
+		if (key.length() > 80) {
+			throw new BadRequestException("Idempotency-Key must be at most 80 characters");
+		}
+		return key;
+	}
+
+	private boolean sameRequest(Transfer existing, CreateTransferRequest request) {
+		BigDecimal amount = money(request.amount());
+		return existing.getCustomer().getId().equals(request.customerId())
+				&& existing.getRecipient().getId().equals(request.recipientId())
+				&& existing.getAmount().compareTo(amount) == 0;
 	}
 
 	private BigDecimal money(BigDecimal amount) {

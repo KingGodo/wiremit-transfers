@@ -4,9 +4,9 @@ This is my graduate-trainee practical.
 
 Customers send USD to a recipient they've already saved. Wiremit charges 3% of the amount, with a minimum fee of USD 2.00. The customer pays the amount plus the fee.
 
-A transfer starts as `PENDING`. While it's still pending it can be cancelled or marked paid.
+A transfer starts as `PENDING`. While it's still pending it can be cancelled, marked paid, or marked failed.
 
-I focused on the backend: money that can't drift, constraints the database enforces even if a caller skips the API, and tests that hit real PostgreSQL. The page in `frontend` has two screens. Send creates a transfer for one customer. Admin lists every transfer and opens one. A pending transfer can be cancelled or marked paid from either screen, and the page asks before it shows the result. The fee is still calculated by the API.
+I focused on the backend: money that can't drift, constraints the database enforces even if a caller skips the API, and tests that hit real PostgreSQL. The page in `frontend` has two screens. Send creates a transfer for one customer. Admin lists every transfer and opens one. Send can cancel or mark a pending transfer paid. Admin can also mark it failed. The page asks before it shows the result. The fee is still calculated by the API. Send includes an `Idempotency-Key`, so retrying that same request returns the transfer that was already created.
 
 ## Start the service
 
@@ -46,7 +46,7 @@ npm run dev
 
 Open http://localhost:3000. The logo stays on the left. Send and Admin sit on the right.
 
-Send opens on customer 1, Tariro Moyo. Her recipients are already in the form. Admin lists every transfer, newest first. Open a row to mark it paid or cancel it while it is still pending.
+Send opens on customer 1, Tariro Moyo. Her recipients are already in the form. Admin lists every transfer, newest first. Open a row to mark it paid, mark it failed, or cancel it while it is still pending.
 
 ## Try it
 
@@ -83,6 +83,8 @@ The invalid amount returns 400.
 Cancelling transfer 1 works once. Cancelling it again, or cancelling transfer 3 (already `PAID`), returns 409.
 
 After that, transfer 2 is still pending. `PATCH /transfers/2/pay` marks it paid. Doing it again returns 409. The amount, fee, and total stay the same.
+
+Transfer 7 is still pending. `PATCH /transfers/7/fail` marks it failed. Doing it again returns 409.
 
 On bash the same checks are:
 
@@ -153,9 +155,11 @@ The colleague's function:
 
 `GET /transfers` returns every transfer, newest first. The Admin page uses that list, then opens one transfer.
 
-`PATCH /transfers/{id}/cancel` returns the cancelled transfer with 200. `PATCH /transfers/{id}/pay` returns the same transfer with status `PAID` and 200.
+`PATCH /transfers/{id}/cancel` returns the cancelled transfer with 200. `PATCH /transfers/{id}/pay` returns status `PAID`. `PATCH /transfers/{id}/fail` returns status `FAILED`. All three return 200.
 
 A missing id is 404. Anything that isn't `PENDING` is 409.
+
+`Idempotency-Key` on `POST /transfers` is optional. The page always sends one. The same key with the same customer, recipient, and amount returns the original transfer with 200 and does not insert another row. The same key with a different body returns 409.
 
 `?status=` must be exactly `PENDING`, `PAID`, `FAILED`, or `CANCELLED`. A blank value means no filter.
 
@@ -170,7 +174,3 @@ Hibernate checks the schema and doesn't create or alter tables (`ddl-auto=valida
 I used `BigDecimal` for the fee and `numeric(12,2)` in the database because floating-point money drifts, and I didn't want to be the person who explains a one-cent bug on a call. The check constraint repeats the fee rule and `total = amount + fee`, so a bad row can't be inserted behind the API's back.
 
 `transfers` has a foreign key on `(recipient_id, customer_id)`. A row can't name Tariro and then pay Blessing's recipient. The API returns 400 for that case before it ever hits the database.
-
-## Not in this version
-
-Nobody logs in. The page cannot mark a transfer `FAILED`. Next I'd add an idempotency key on create so a retried request doesn't send twice.

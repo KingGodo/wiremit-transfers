@@ -76,10 +76,14 @@ export function listTransfers(customerId: number, status: string) {
   return request<Transfer[]>(`/customers/${customerId}/transfers${query}`);
 }
 
-export function createTransfer(body: { customerId: number; recipientId: number; amount: number }) {
+export function createTransfer(
+  body: { customerId: number; recipientId: number; amount: number },
+  idempotencyKey: string,
+) {
   return request<Transfer>("/transfers", {
     method: "POST",
     body: JSON.stringify(body),
+    headers: { "Idempotency-Key": idempotencyKey },
   });
 }
 
@@ -89,6 +93,10 @@ export function cancelTransfer(id: number) {
 
 export function markTransferPaid(id: number) {
   return request<Transfer>(`/transfers/${id}/pay`, { method: "PATCH" });
+}
+
+export function markTransferFailed(id: number) {
+  return request<Transfer>(`/transfers/${id}/fail`, { method: "PATCH" });
 }
 
 export function checkHealth() {

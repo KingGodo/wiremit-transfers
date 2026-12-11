@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Swal from "sweetalert2";
 
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +77,7 @@ export function TransferDesk() {
   const [payingId, setPayingId] = useState<number | null>(null);
   const [apiUp, setApiUp] = useState<boolean | null>(null);
   const [listLoaded, setListLoaded] = useState(false);
+  const sendAttempt = useRef<{ key: string; fingerprint: string } | null>(null);
 
   const customer = customers.find((item) => String(item.id) === customerId) ?? customers[0];
   const recipient = customer.recipients.find((item) => String(item.id) === recipientId);
@@ -152,17 +153,24 @@ export function TransferDesk() {
       return;
     }
 
-    setSending(true);
-    const result = await createTransfer({
+    const body = {
       customerId: Number(customerId),
       recipientId: Number(recipientId),
       amount: parsedAmount,
-    });
+    };
+    const fingerprint = JSON.stringify(body);
+    if (!sendAttempt.current || sendAttempt.current.fingerprint !== fingerprint) {
+      sendAttempt.current = { key: crypto.randomUUID(), fingerprint };
+    }
+
+    setSending(true);
+    const result = await createTransfer(body, sendAttempt.current.key);
     setSending(false);
     if (!result.ok) {
       await tell("error", "Not sent", result.message);
       return;
     }
+    sendAttempt.current = null;
     await tell(
       "success",
       "Sent",

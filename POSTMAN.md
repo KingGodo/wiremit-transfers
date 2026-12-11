@@ -79,6 +79,10 @@ The other exact filters are `PAID`, `FAILED`, and `CANCELLED`.
 
 `PATCH http://localhost:8080/transfers/2/pay` returns 200 and status `PAID`. The amount, fee, and total stay the same. Sending it again, or paying transfer 3, returns 409: "Only a PENDING transfer can be marked paid". `PATCH http://localhost:8080/transfers/99999/pay` returns 404: "Transfer not found".
 
+`PATCH http://localhost:8080/transfers/7/fail` returns 200 and status `FAILED`. Sending it again returns 409: "Only a PENDING transfer can be marked failed". `PATCH http://localhost:8080/transfers/99999/fail` returns 404: "Transfer not found".
+
+`POST /transfers` with header `Idempotency-Key: demo-send-1` and `{"customerId":1,"recipientId":1,"amount":100.00}` returns 201 the first time. The same header and body again returns 200 with the same id and does not create another row. The same header with amount `90.00` returns 409: "Idempotency-Key was already used for a different transfer".
+
 `GET http://localhost:8080/transfers` returns 200 and every transfer, newest first. On a fresh seed there are 10 rows and the first id is 2.
 
 ## Queries
