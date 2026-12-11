@@ -71,6 +71,10 @@ public class Transfer {
 		this.status = TransferStatus.CANCELLED;
 	}
 
+	public void markPaid() {
+		this.status = TransferStatus.PAID;
+	}
+
 	public Long getId() {
 		return id;
 	}

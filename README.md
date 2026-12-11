@@ -4,9 +4,9 @@ This is my graduate-trainee practical.
 
 Customers send USD to a recipient they've already saved. Wiremit charges 3% of the amount, with a minimum fee of USD 2.00. The customer pays the amount plus the fee.
 
-A transfer starts as `PENDING` and can be cancelled only while it's still pending.
+A transfer starts as `PENDING`. While it's still pending it can be cancelled or marked paid.
 
-I focused on the backend: money that can't drift, constraints the database enforces even if a caller skips the API, and tests that hit real PostgreSQL. I left the frontend out. A screen wouldn't have made a one-cent fee any more correct, and that was the part I wanted to get right.
+I focused on the backend: money that can't drift, constraints the database enforces even if a caller skips the API, and tests that hit real PostgreSQL. The page in `frontend` has two screens. Send creates a transfer for one customer. Admin lists every transfer and opens one. A pending transfer can be cancelled or marked paid from either screen, and the page asks before it shows the result. The fee is still calculated by the API.
 
 ## Start the service
 
@@ -35,6 +35,18 @@ $env:DATABASE_PASSWORD = "wiremit"
 ```
 
 The same three variables are the defaults in `application.properties`, so a local Postgres with those settings starts without exporting them.
+
+The page talks to that API. With the API already on port 8080:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The logo stays on the left. Send and Admin sit on the right.
+
+Send opens on customer 1, Tariro Moyo. Her recipients are already in the form. Admin lists every transfer, newest first. Open a row to mark it paid or cancel it while it is still pending.
 
 ## Try it
 
@@ -69,6 +81,8 @@ Get-Content db\queries.sql | docker compose exec -T db psql -U wiremit -d wiremi
 The invalid amount returns 400.
 
 Cancelling transfer 1 works once. Cancelling it again, or cancelling transfer 3 (already `PAID`), returns 409.
+
+After that, transfer 2 is still pending. `PATCH /transfers/2/pay` marks it paid. Doing it again returns 409. The amount, fee, and total stay the same.
 
 On bash the same checks are:
 
@@ -137,7 +151,9 @@ The colleague's function:
 
 404 is for a missing transfer, and for a missing customer on the list endpoint.
 
-`PATCH /transfers/{id}/cancel` returns the cancelled transfer with 200.
+`GET /transfers` returns every transfer, newest first. The Admin page uses that list, then opens one transfer.
+
+`PATCH /transfers/{id}/cancel` returns the cancelled transfer with 200. `PATCH /transfers/{id}/pay` returns the same transfer with status `PAID` and 200.
 
 A missing id is 404. Anything that isn't `PENDING` is 409.
 
@@ -157,6 +173,4 @@ I used `BigDecimal` for the fee and `numeric(12,2)` in the database because floa
 
 ## Not in this version
 
-The frontend didn't happen — there's no web or mobile screen. I ran out of time, and the backend was the right place to spend it. That time went into the API, the money rules, and the tests.
-
-Next I'd add an idempotency key on create so a retried request doesn't send twice, and an explicit step from `PENDING` to `PAID` instead of only the cancel path.
+Nobody logs in. The page cannot mark a transfer `FAILED`. Next I'd add an idempotency key on create so a retried request doesn't send twice.

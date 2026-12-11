@@ -156,6 +156,44 @@ class TransferApiTest {
 	}
 
 	@Test
+	void marksAPendingTransferPaid() throws Exception {
+		mockMvc.perform(patch("/transfers/2/pay"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(2))
+				.andExpect(jsonPath("$.status").value("PAID"));
+
+		mockMvc.perform(get("/transfers/2"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("PAID"));
+	}
+
+	@Test
+	void refusesToMarkATransferPaidWhenItIsNotPending() throws Exception {
+		mockMvc.perform(patch("/transfers/3/pay"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.message").value("Only a PENDING transfer can be marked paid"));
+	}
+
+	@Test
+	void returns404WhenMarkingAMissingTransferPaid() throws Exception {
+		mockMvc.perform(patch("/transfers/99999/pay"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.message").value("Transfer not found"));
+	}
+
+	@Test
+	void listsEveryTransferNewestFirst() throws Exception {
+		mockMvc.perform(get("/transfers"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(10))
+				.andExpect(jsonPath("$[0].id").value(2))
+				.andExpect(jsonPath("$[1].id").value(1))
+				.andExpect(jsonPath("$[9].id").value(8))
+				.andExpect(jsonPath("$[0].customerName").value("Tariro Moyo"));
+	}
+
+	@Test
 	void listsACustomersTransfersNewestFirst() throws Exception {
 		mockMvc.perform(get("/customers/1/transfers").param("status", "PENDING"))
 				.andExpect(status().isOk())

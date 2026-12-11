@@ -13,6 +13,9 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
 	Optional<Transfer> findById(Long id);
 
 	@EntityGraph(attributePaths = { "customer", "recipient" })
+	List<Transfer> findAllByOrderByCreatedAtDescIdDesc();
+
+	@EntityGraph(attributePaths = { "customer", "recipient" })
 	List<Transfer> findByCustomer_IdOrderByCreatedAtDescIdDesc(Long customerId);
 
 	@EntityGraph(attributePaths = { "customer", "recipient" })

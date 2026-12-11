@@ -1,5 +1,7 @@
 package com.wiremit.transfers.api;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -28,6 +30,11 @@ public class TransferController {
 		return transfers.create(request);
 	}
 
+	@GetMapping("/transfers")
+	public List<TransferResponse> list() {
+		return transfers.listAll();
+	}
+
 	@GetMapping("/transfers/{id}")
 	public TransferResponse get(@PathVariable Long id) {
 		return transfers.get(id);
@@ -36,6 +43,11 @@ public class TransferController {
 	@PatchMapping("/transfers/{id}/cancel")
 	public TransferResponse cancel(@PathVariable Long id) {
 		return transfers.cancel(id);
+	}
+
+	@PatchMapping("/transfers/{id}/pay")
+	public TransferResponse markPaid(@PathVariable Long id) {
+		return transfers.markPaid(id);
 	}
 
 }

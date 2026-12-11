@@ -68,6 +68,20 @@ public class TransferService {
 		return TransferResponse.from(transfer);
 	}
 
+	@Transactional
+	public TransferResponse markPaid(Long id) {
+		Transfer transfer = findTransfer(id);
+		if (transfer.getStatus() != TransferStatus.PENDING) {
+			throw new ConflictException("Only a PENDING transfer can be marked paid");
+		}
+		transfer.markPaid();
+		return TransferResponse.from(transfer);
+	}
+
+	public List<TransferResponse> listAll() {
+		return transfers.findAllByOrderByCreatedAtDescIdDesc().stream().map(TransferResponse::from).toList();
+	}
+
 	public List<TransferResponse> listForCustomer(Long customerId, String status) {
 		if (!customers.existsById(customerId)) {
 			throw new NotFoundException("Customer not found");

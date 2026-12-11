@@ -77,6 +77,10 @@ The other exact filters are `PAID`, `FAILED`, and `CANCELLED`.
 
 `PATCH http://localhost:8080/transfers/99999/cancel` returns 404: "Transfer not found".
 
+`PATCH http://localhost:8080/transfers/2/pay` returns 200 and status `PAID`. The amount, fee, and total stay the same. Sending it again, or paying transfer 3, returns 409: "Only a PENDING transfer can be marked paid". `PATCH http://localhost:8080/transfers/99999/pay` returns 404: "Transfer not found".
+
+`GET http://localhost:8080/transfers` returns 200 and every transfer, newest first. On a fresh seed there are 10 rows and the first id is 2.
+
 ## Queries
 
 `db/queries.sql` is three statements. I run them with:
